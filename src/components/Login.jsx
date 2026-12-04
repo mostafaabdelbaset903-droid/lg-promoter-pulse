@@ -6,7 +6,7 @@ import { Ic, ICON } from './ui'
 export default function Login({ onLogin }) {
   const [stores, setStores] = useState([]), [st, setSt] = useState(''), [ps, setPs] = useState([])
   const [pid, setPid] = useState(''), [pin, setPin] = useState(''), [err, setErr] = useState(''), [mgr, setMgr] = useState(false)
-  useEffect(() => { api.stores().then(setStores).catch((e) => setErr(e.message)) }, [])
+  useEffect(() => { api.branches().then(setStores).catch((e) => setErr(e.message)) }, [])
   useEffect(() => { setPid(''); setPin(''); st ? api.promoters(st).then(setPs) : setPs([]) }, [st])
   const ready = mgr || pid
   const submit = async (v) => {

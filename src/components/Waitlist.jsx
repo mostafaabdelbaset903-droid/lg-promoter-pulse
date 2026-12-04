@@ -1,39 +1,45 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
-import { STATUS, fmt, ago, waLink } from './ui'
+import { STATUS, fmt, ago, isDue, tel, waStock, waFollow } from './ui'
 
-// Own customers only: rows come from p_waitlist(promoter_id, PIN).
+// Own customers only: rows come from p_waitlist(promoter_id, PIN) and are scoped to the promoter's branch.
 export function Waitlist({ s, cat, rows, refresh, say }) {
-  const [f, setF] = useState({ name: '', phone: '', model: '' }), [err, setErr] = useState(false)
+  const [mode, setMode] = useState('lead'), [f, setF] = useState({ name: '', phone: '', model: '' }), [err, setErr] = useState(false)
   const ok = /^01[0125]\d{8}$/.test(f.phone)
   const save = async () => {
     if (!ok) return setErr(true)
-    try { await api.add(s, { name: f.name || 'Walk-in customer', phone: f.phone, model: f.model || cat[0].model_code }); setF({ name: '', phone: '', model: f.model }); setErr(false); say('Customer added to waitlist'); refresh() } catch (e) { say(e.message) }
+    const a = { name: f.name || (mode === 'lead' ? 'Walk-in customer' : 'Customer'), phone: f.phone, model: f.model || cat[0]?.model_code }
+    try {
+      if (mode === 'lead') { await api.add(s, a); say('Customer added to waitlist') } else { await api.walkin(s, a); say('Closed sale logged · 10-day check-in scheduled') }
+      setF({ name: '', phone: '', model: f.model }); setErr(false); refresh()
+    } catch (e) { say(e.message) }
   }
   return (
     <div className="space-y-3">
+      <div className="flex p-1 rounded-full" style={{ background: 'var(--cv)' }}>{[['lead', 'Waiting customer'], ['sale', 'Walk-in closed sale']].map(([k, t]) => (
+        <button key={k} onClick={() => setMode(k)} className="flex-1 min-h-[44px] rounded-full text-[12px] font-semibold" style={{ background: mode === k ? 'var(--btn)' : 'transparent', color: mode === k ? 'var(--bi)' : 'var(--mu)' }}>{t}</button>))}</div>
       <div className="grid grid-cols-2 gap-2">
         <input className="in" placeholder="Customer name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input className="in" style={err && !ok ? { boxShadow: '0 0 0 2px #FD312E' } : {}} placeholder="Phone 01xxxxxxxxx" inputMode="numeric" maxLength={11} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, '') })} />
-        <select className="in col-span-2" value={f.model || cat[0]?.model_code} onChange={(e) => setF({ ...f, model: e.target.value })}>{cat.map((c) => <option key={c.model_code} value={c.model_code}>{c.display_name}</option>)}</select>
+        <select className="in col-span-2" value={f.model || cat[0]?.model_code || ''} onChange={(e) => setF({ ...f, model: e.target.value })}>{cat.map((c) => <option key={c.model_code} value={c.model_code}>{c.display_name}</option>)}</select>
       </div>
-      <button className="btn w-full" onClick={save}>Save to Waitlist</button>
+      <button className="btn w-full" onClick={save}>{mode === 'lead' ? 'Save to Waitlist' : 'Log Closed Sale'}</button>
       <div className="space-y-1.5 max-h-72 overflow-y-auto">
         {rows.map((w) => { const [bg, fg, pc] = STATUS[w.status]; return (
           <div key={w.id} className="rounded-xl p-3" style={{ background: 'var(--cv)' }}>
-            <div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="text-[13px] font-semibold truncate">{w.name}</div><div className="text-[11px] truncate" style={{ color: 'var(--mu)' }}>{w.model_name} · {ago(w.created_at)}</div></div><span className="pill" style={{ background: bg, color: fg }}>{w.status}</span></div>
+            <div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="text-[13px] font-semibold truncate">{w.name}{w.source === 'walkin' && ' · walk-in'}</div><div className="text-[11px] truncate" style={{ color: 'var(--mu)' }}>{w.model_name} · {ago(w.created_at)}</div></div><span className="pill" style={{ background: bg, color: fg }}>{w.status.replace('_', ' ')}</span></div>
             <div className="h-1 rounded-full mt-2" style={{ background: 'var(--ln)' }}><div className="h-1 rounded-full" style={{ width: pc + '%', background: w.status === 'matched' ? '#FD312E' : 'var(--ink)' }} /></div>
           </div>) })}
-        {!rows.length && <div className="text-center py-6 text-[13px]" style={{ color: 'var(--mu)' }}>No customers on your waitlist yet.</div>}
+        {!rows.length && <div className="text-center py-6 text-[13px]" style={{ color: 'var(--mu)' }}>No customers yet.</div>}
       </div>
     </div>
   )
 }
 
-// "Needs You": this promoter's own customers whose model just arrived.
+// "Needs You": this promoter's own customers whose model is now in stock at THEIR branch.
 export function Queue({ s, rows, refresh, say, setTab }) {
   const mat = rows.filter((w) => w.status === 'matched')
-  const won = async (w) => { try { await api.status(s, w.id, 'sold'); say(`Closed won · EGP ${fmt(w.price)} recovered`); refresh() } catch (e) { say(e.message) } }
+  const won = async (w) => { try { await api.close(s, w.id); say(`Closed won · EGP ${fmt(w.price)} · 10-day check-in scheduled`); refresh() } catch (e) { say(e.message) } }
   return (
     <section className="card p-4 sm:p-5">
       <div className="flex items-center justify-between mb-3"><h2 className="text-[15px] font-bold flex items-center gap-2">Needs you <span className="pill text-white" style={{ background: '#FD312E' }}>{mat.length}</span></h2>
@@ -41,16 +47,39 @@ export function Queue({ s, rows, refresh, say, setTab }) {
       <div className="space-y-2 max-h-[480px] overflow-y-auto">
         {mat.map((w) => (
           <div key={w.id} className="rounded-2xl p-3" style={{ background: 'var(--cv)' }}>
-            <div className="flex justify-between text-[11px] font-semibold" style={{ color: 'var(--mu)' }}><span>● In stock</span><span>{ago(w.created_at)}</span></div>
+            <div className="flex justify-between text-[11px] font-semibold" style={{ color: '#B91C1C' }}><span>● IN STOCK</span><span style={{ color: 'var(--mu)' }}>{ago(w.created_at)}</span></div>
             <div className="text-[14px] font-bold mt-1">{w.model_name} is in stock for {w.name}</div>
-            <div className="text-[12px] mt-0.5" style={{ color: 'var(--mu)' }}>EGP {fmt(w.price)}</div>
-            <div className="flex gap-2 mt-3">
-              <a className="btn flex-1" href={waLink(w, s)} target="_blank" rel="noopener noreferrer" onClick={() => say('WhatsApp message ready')}>Call / WhatsApp</a>
+            <div className="text-[12px] mt-0.5" style={{ color: 'var(--mu)' }}>{w.phone} · EGP {fmt(w.price)}</div>
+            <div className="flex gap-2 mt-3 flex-wrap">
+              <a className="gh" href={tel(w)}>Call</a>
+              <a className="btn flex-1" href={waStock(w, s)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
               <button className="gh" style={{ background: 'var(--card)' }} onClick={() => won(w)}>Closed Won</button>
             </div>
           </div>))}
         {!mat.length && <div className="text-center py-10 text-[13px]" style={{ color: 'var(--mu)' }}>All caught up. No customers need a call.</div>}
       </div>
+    </section>
+  )
+}
+
+// 10-Day Customer Check-In: closed_won deals whose followup_due_at has passed and are not done.
+export function FollowUps({ s, rows, refresh, say }) {
+  const due = rows.filter(isDue)
+  if (!due.length) return null
+  const done = async (w) => { try { await api.done(s, w.id); say('Check-in marked done'); refresh() } catch (e) { say(e.message) } }
+  return (
+    <section className="card p-4 sm:p-5" style={{ boxShadow: '0 0 0 2px #FD312E, 0 12px 28px -14px rgba(253,49,46,.45)' }}>
+      <h2 className="text-[15px] font-bold flex items-center gap-2 mb-3">10-Day Customer Check-In <span className="pill text-white" style={{ background: '#FD312E' }}>{due.length}</span></h2>
+      <div className="grid md:grid-cols-2 gap-2">{due.map((w) => (
+        <div key={w.id} className="rounded-2xl p-3" style={{ background: 'var(--cv)' }}>
+          <div className="text-[14px] font-bold">{w.name} · {w.model_name}</div>
+          <div className="text-[12px] mt-0.5" style={{ color: 'var(--mu)' }}>Bought {ago(w.closed_at)} ago · {w.phone}</div>
+          <div className="flex gap-2 mt-3 flex-wrap">
+            <a className="gh" href={tel(w)}>Call</a>
+            <a className="btn flex-1" href={waFollow(w, s)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            <button className="gh" style={{ background: 'var(--card)' }} onClick={() => done(w)}>Mark Done</button>
+          </div>
+        </div>))}</div>
     </section>
   )
 }
