@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
-import { STATUS, fmt, ago, isDue, tel, waStock, waFollow } from './ui'
+import ModelSelect from './ModelSelect'
+import { STATUS, ago, isDue, tel, waStock, waFollow, egp } from './ui'
 
 // Own customers only: rows come from p_waitlist(promoter_id, PIN) and are scoped to the promoter's branch.
 export function Waitlist({ s, cat, rows, refresh, say }) {
   const [mode, setMode] = useState('lead'), [f, setF] = useState({ name: '', phone: '', model: '' }), [err, setErr] = useState(false)
   const ok = /^01[0125]\d{8}$/.test(f.phone)
   const save = async () => {
-    if (!ok) return setErr(true)
-    const a = { name: f.name || (mode === 'lead' ? 'Walk-in customer' : 'Customer'), phone: f.phone, model: f.model || cat[0]?.model_code }
+    if (!ok || !f.model) return setErr(true)
+    const a = { name: f.name || (mode === 'lead' ? 'Walk-in customer' : 'Customer'), phone: f.phone, model: f.model }
     try {
       if (mode === 'lead') { await api.add(s, a); say('Customer added to waitlist') } else { await api.walkin(s, a); say('Closed sale logged · 10-day check-in scheduled') }
-      setF({ name: '', phone: '', model: f.model }); setErr(false); refresh()
+      setF({ name: '', phone: '', model: '' }); setErr(false); refresh()
     } catch (e) { say(e.message) }
   }
   return (
@@ -21,8 +22,9 @@ export function Waitlist({ s, cat, rows, refresh, say }) {
       <div className="grid grid-cols-2 gap-2">
         <input className="in" placeholder="Customer name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input className="in" style={err && !ok ? { boxShadow: '0 0 0 2px #FD312E' } : {}} placeholder="Phone 01xxxxxxxxx" inputMode="numeric" maxLength={11} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, '') })} />
-        <select className="in col-span-2" value={f.model || cat[0]?.model_code || ''} onChange={(e) => setF({ ...f, model: e.target.value })}>{cat.map((c) => <option key={c.model_code} value={c.model_code}>{c.display_name}</option>)}</select>
+        <div className="col-span-2"><ModelSelect cat={cat} value={f.model} onChange={(m) => setF({ ...f, model: m })} /></div>
       </div>
+      {err && !f.model && <div className="text-[12px]" style={{ color: '#FD312E' }}>Pick a model first.</div>}
       <button className="btn w-full" onClick={save}>{mode === 'lead' ? 'Save to Waitlist' : 'Log Closed Sale'}</button>
       <div className="space-y-1.5 max-h-72 overflow-y-auto">
         {rows.map((w) => { const [bg, fg, pc] = STATUS[w.status]; return (
@@ -39,7 +41,7 @@ export function Waitlist({ s, cat, rows, refresh, say }) {
 // "Needs You": this promoter's own customers whose model is now in stock at THEIR branch.
 export function Queue({ s, rows, refresh, say, setTab }) {
   const mat = rows.filter((w) => w.status === 'matched')
-  const won = async (w) => { try { await api.close(s, w.id); say(`Closed won · EGP ${fmt(w.price)} · 10-day check-in scheduled`); refresh() } catch (e) { say(e.message) } }
+  const won = async (w) => { try { await api.close(s, w.id); say(`Closed won${egp(w.price)} · 10-day check-in scheduled`); refresh() } catch (e) { say(e.message) } }
   return (
     <section className="card p-4 sm:p-5">
       <div className="flex items-center justify-between mb-3"><h2 className="text-[15px] font-bold flex items-center gap-2">Needs you <span className="pill text-white" style={{ background: '#FD312E' }}>{mat.length}</span></h2>
@@ -49,7 +51,7 @@ export function Queue({ s, rows, refresh, say, setTab }) {
           <div key={w.id} className="rounded-2xl p-3" style={{ background: 'var(--cv)' }}>
             <div className="flex justify-between text-[11px] font-semibold" style={{ color: '#B91C1C' }}><span>● IN STOCK</span><span style={{ color: 'var(--mu)' }}>{ago(w.created_at)}</span></div>
             <div className="text-[14px] font-bold mt-1">{w.model_name} is in stock for {w.name}</div>
-            <div className="text-[12px] mt-0.5" style={{ color: 'var(--mu)' }}>{w.phone} · EGP {fmt(w.price)}</div>
+            <div className="text-[12px] mt-0.5" style={{ color: 'var(--mu)' }}>{w.phone}{egp(w.price)}</div>
             <div className="flex gap-2 mt-3 flex-wrap">
               <a className="gh" href={tel(w)}>Call</a>
               <a className="btn flex-1" href={waStock(w, s)} target="_blank" rel="noopener noreferrer">WhatsApp</a>

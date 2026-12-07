@@ -1,17 +1,19 @@
+import { CATALOG_CODES } from './catalog'
+import { key } from './models'
 // Offline demo backend. Mirrors the Supabase RPCs: PIN checks, promoter+branch isolation,
 // branch_stock auto-match, closed_won + 10-day follow-up.
 const branches = [['b1','LGBS-ALM','LG Brand Shop Almaza'],['b2','SDG-ALM','Sharaf DG Almaza'],['b3','BT-ALM','B.TECH Almaza'],['b4','CRF-ALM','Carrefour Almaza']].map(([id,branch_code,name]) => ({ id, branch_code, name }))
 const promoters = [['p1','b1','Mohamed Amin','1101'],['p2','b1','Walid Alaa','1102'],['p3','b2','Mohamed Yehia','2201'],['p4','b2','Ezzat','2202'],['p5','b2','Amgad','2203'],['p6','b2','Walid El-Mawardy','2204'],['p7','b3','Haitham Samy','3301'],['p8','b4','Ahmed Morsy','4401'],['p9','b4','Shika','4402']].map(([id,branch_id,full_name,pin]) => ({ id, branch_id, full_name, pin }))
-const CAT = [['OLED65C46LA','LG OLED evo C4 65"',98000],['75QNED86T6A','LG QNED86 75"',62000],['55UT80006LA','LG UHD 55"',24500],['43UT80006LA','LG UHD 43"',16500],['GN-B422SQCL','LG Top-Mount Fridge 423 L',38000],['F4V5VYP2T','LG AI DD Washer 9 kg',31500],['S4-Q18KL3QA','LG Dual Inverter AC 1.5 HP',27500],['S75Q','LG Soundbar S75Q',14500]].map(([model_code,display_name,price_egp]) => ({ model_code, display_name, price_egp }))
+const CAT = CATALOG_CODES.map((c) => ({ model_code: c, display_name: c, price_egp: 0 }))
 const shifts = {}; promoters.forEach((p, i) => { shifts[p.id] = { e: 18 + i * 4, d: 5 + (i % 4) * 2, u: 2 + (i % 3), pl: 1 + (i % 2) } })
 const H = 3600000, D = 86400000, now = () => Date.now()
 let n = 0
 const mk = (pid, name, phone, model, status, source, hrs, closedDays) => ({ id: 'w' + n++, pid, bid: P(pid).branch_id, name, phone, model, status, source, t: now() - hrs * H, ct: closedDays != null ? now() - closedDays * D : null, fd: false })
 const P = (id) => promoters.find((p) => p.id === id), cat = (m) => CAT.find((c) => c.model_code === m)
-const wl = [mk('p1','Tarek Mahmoud','01001112233','OLED65C46LA','matched','waitlist',3), mk('p1','Dina Farouk','01113334455','55UT80006LA','waiting','waitlist',48), mk('p2','Hany Selim','01009990011','S75Q','closed_won','walkin',300,11),
-  mk('p3','Aya Mansour','01113332211','75QNED86T6A','matched','waitlist',6), mk('p4','Hossam Gamal','01225556677','F4V5VYP2T','waiting','waitlist',70), mk('p5','Rania Sherif','01007778899','S4-Q18KL3QA','closed_won','waitlist',200,12),
-  mk('p6','Sara Ali','01114445566','43UT80006LA','closed_won','walkin',100,3), mk('p7','Mahmoud Nabil','01550001122','75QNED86T6A','matched','waitlist',10), mk('p8','Karim Adel','01229998877','GN-B422SQCL','waiting','waitlist',90), mk('p9','Mona Zaki','01008889900','S75Q','closed_won','waitlist',120,5)]
-const stock = [['b1','OLED65C46LA',2],['b1','55UT80006LA',0],['b2','75QNED86T6A',1],['b2','F4V5VYP2T',0],['b3','75QNED86T6A',1],['b4','GN-B422SQCL',0],['b4','S75Q',4]].map(([b, m, q]) => ({ b, m, q }))
+const wl = [mk('p1','Tarek Mahmoud','01001112233','OLED77C66LA','matched','waitlist',3), mk('p1','Dina Farouk','01113334455','55UT80006LB','waiting','waitlist',48), mk('p2','Hany Selim','01009990011','SQ70TY','closed_won','walkin',300,11),
+  mk('p3','Aya Mansour','01113332211','65QNED85B6T','matched','waitlist',6), mk('p4','Hossam Gamal','01225556677','F4V9RCP2E','waiting','waitlist',70), mk('p5','Rania Sherif','01007778899','S4-Q18RZACA','closed_won','waitlist',200,12),
+  mk('p6','Sara Ali','01114445566','43NU850B6LA','closed_won','walkin',100,3), mk('p7','Mahmoud Nabil','01550001122','65QNED85B6T','matched','waitlist',10), mk('p8','Karim Adel','01229998877','GC-X22FFQAB','waiting','waitlist',90), mk('p9','Mona Zaki','01008889900','XL7S','closed_won','waitlist',120,5)]
+const stock = [['b1','OLED77C66LA',2],['b1','55UT80006LB',0],['b2','65QNED85B6T',1],['b2','F4V9RCP2E',0],['b3','65QNED85B6T',1],['b4','GC-X22FFQAB',0],['b4','XL7S',4]].map(([b, m, q]) => ({ b, m, q }))
 const auth = (s) => { if (!promoters.some((p) => p.id === s.id && p.pin === s.pin)) throw new Error('unauthorized') }
 const mauth = (s) => { if (s.pin !== '2026') throw new Error('unauthorized') }
 const shape = (w) => ({ id: w.id, name: w.name, phone: w.phone, model: w.model, model_name: cat(w.model).display_name, price: cat(w.model).price_egp, status: w.status, source: w.source, created_at: new Date(w.t).toISOString(), closed_at: w.ct && new Date(w.ct).toISOString(), followup_due_at: w.ct && new Date(w.ct + 10 * D).toISOString(), followup_done: w.fd })
@@ -42,14 +44,17 @@ export const api = {
   mwait: async (s) => { mauth(s); return wl.map((w) => ({ ...shape(w), promoter_id: w.pid, promoter: P(w.pid).full_name, branch_id: w.bid, branch: branches.find((b) => b.id === w.bid).name })) },
   bstock: async (s) => { mauth(s); return stock.map((x) => ({ branch_id: x.b, branch: branches.find((b) => b.id === x.b).name, model: x.m, model_name: cat(x.m).display_name, quantity: x.q })) },
   setStock: async (s, b, m, q) => { mauth(s); if (q < 0) throw new Error('quantity must be 0 or more'); return { matched: setQ(b, m, q) } },
-  stock: async (s, rows) => {
-    mauth(s); let matched = 0; const bad = []
+  stock: async (s, rows, branch) => {
+    mauth(s); let matched = 0, applied = 0; const bad = []
     rows.forEach((r) => {
-      const b = branches.find((x) => x.branch_code === (r.branch_code || '').trim().toUpperCase() || x.id === (r.branch_id || '').trim()), m = (r.model_code || '').trim().toUpperCase(), raw = String(r.quantity ?? r.qty_available ?? '').trim()
-      if (!b || !cat(m) || !/^\d+$/.test(raw)) return bad.push(r.branch_code || r.branch_id || '?')
-      matched += setQ(b.id, m, +raw)
+      const b = branches.find((x) => x.branch_code === (r.branch_code || '').trim().toUpperCase() || x.id === (r.branch_id || '').trim()) || (!r.branch_code && !r.branch_id ? branches.find((x) => x.id === branch) : null)
+      const m = CAT.find((c) => key(c.model_code) === key(r.model_code || '')), raw = String(r.quantity ?? r.qty_available ?? '').trim()
+      if (!b) return bad.push('branch:' + (r.branch_code || r.branch_id || '?'))
+      if (!m) return bad.push('model:' + (r.model_code || '?'))
+      if (!/^\d+$/.test(raw)) return bad.push('qty:' + m.model_code)
+      matched += setQ(b.id, m.model_code, +raw); applied++
     })
-    return { matched, bad, rows: rows.length }
+    return { matched, applied, bad, rows: rows.length }
   },
   reset: async (s, id, np) => { mauth(s); P(id).pin = np },
 }

@@ -1,4 +1,5 @@
 export const fmt = (n) => Math.round(n).toLocaleString('en-US')
+export const egp = (p) => (p > 0 ? ` · EGP ${fmt(p)}` : '')   // real catalog has no prices yet: hide when 0
 export const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd' }
 export const STATUS = { waiting: ['#FEF3C7', '#92400E', 25], matched: ['#FEE2E2', '#B91C1C', 60], notified: ['#DBEAFE', '#1E40AF', 80], closed_won: ['#D9F99D', '#365314', 100], expired: ['#E4E4E7', '#52525B', 100] }
 export const isDue = (w) => w.status === 'closed_won' && !w.followup_done && w.followup_due_at && new Date(w.followup_due_at) <= Date.now()

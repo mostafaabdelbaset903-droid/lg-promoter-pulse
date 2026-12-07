@@ -1,5 +1,5 @@
 -- =====================================================================
--- LG PROMOTER PULSE | migration v3 (idempotent: safe to run more than once)
+-- LG PROMOTER PULSE | migration v4 (idempotent: safe to run more than once)
 -- Works on BOTH an existing v2 database and a brand-new one.
 -- Changes: stores -> branches (+ branch_id everywhere), branch_stock table,
 -- auto-match trigger, closed_won + 10-day follow-up, walk-in sales, locked statuses.
@@ -22,7 +22,7 @@ drop function if exists verify_promoter_pin(uuid,text); drop function if exists 
 drop function if exists p_today(uuid,text); drop function if exists p_submit_shift(uuid,text,int,int,int,int);
 drop function if exists p_waitlist(uuid,text); drop function if exists p_add_wait(uuid,text,text,text,text);
 drop function if exists p_set_status(uuid,text,uuid,text); drop function if exists m_overview(text);
-drop function if exists m_waitlist(text); drop function if exists m_reset_pin(text,uuid,text); drop function if exists m_apply_stock(text,jsonb);
+drop function if exists m_waitlist(text); drop function if exists m_reset_pin(text,uuid,text); drop function if exists m_apply_stock(text,jsonb); drop function if exists m_apply_stock(text,jsonb,uuid);
 
 -- =====================================================================
 -- TABLES  (add a branch later: insert into branches (branch_code,name,chain) values ('SDG-MAD','Sharaf DG Maadi','Sharaf DG');)
@@ -35,7 +35,7 @@ create table if not exists promoters (
   full_name text not null, pin_code text not null check (pin_code ~ '^[0-9]{4}$'),
   is_active boolean not null default true, created_at timestamptz not null default now());
 create table if not exists product_catalog (
-  model_code text primary key, display_name text not null, price_egp numeric(12,2) not null check (price_egp >= 0));
+  model_code text primary key, display_name text not null, price_egp numeric(12,2) not null default 0 check (price_egp >= 0));
 create table if not exists shift_logs (
   id uuid primary key default gen_random_uuid(), promoter_id uuid not null references promoters(id) on delete cascade,
   shift_date date not null default cairo_today(),
@@ -84,6 +84,227 @@ update branches set branch_code='LGBS-ALM', name='LG Brand Shop Almaza', chain='
 update branches set branch_code='SDG-ALM',  name='Sharaf DG Almaza',     chain='Sharaf DG'     where branch_code in ('SDG','SDG-ALM');
 update branches set branch_code='BT-ALM',   name='B.TECH Almaza',        chain='B.TECH'        where branch_code in ('BT','BT-ALM');
 update branches set branch_code='CRF-ALM',  name='Carrefour Almaza',     chain='Carrefour'     where branch_code in ('CRF','CRF-ALM');
+
+-- =====================================================================
+-- REAL MASTER CATALOG: 210 LG models (LG_Master_Catalog_All_Models-v2.csv). Replaces the 8 demo models.
+-- Table is product_catalog (display_name = model code; price is optional and defaults to 0).
+-- =====================================================================
+alter table product_catalog alter column price_egp set default 0;
+delete from stock_waitlist where model_code in ('OLED65C46LA','75QNED86T6A','55UT80006LA','43UT80006LA','GN-B422SQCL','F4V5VYP2T','S4-Q18KL3QA','S75Q');
+delete from branch_stock   where model_code in ('OLED65C46LA','75QNED86T6A','55UT80006LA','43UT80006LA','GN-B422SQCL','F4V5VYP2T','S4-Q18KL3QA','S75Q');
+delete from product_catalog where model_code in ('OLED65C46LA','75QNED86T6A','55UT80006LA','43UT80006LA','GN-B422SQCL','F4V5VYP2T','S4-Q18KL3QA','S75Q');
+insert into product_catalog (model_code, display_name) values
+  ('GC-X22FFQAB','GC-X22FFQAB'),
+  ('GC-X257CQEW','GC-X257CQEW'),
+  ('GCFB48FPLAM','GCFB48FPLAM'),
+  ('GC-B22FFLZB','GC-B22FFLZB'),
+  ('GXJB18JBLRC','GXJB18JBLRC'),
+  ('GC-B257KLJW','GC-B257KLJW'),
+  ('GCFB507PQAM','GCFB507PQAM'),
+  ('GTF569PVAM','GTF569PVAM'),
+  ('GBF339SVAM','GBF339SVAM'),
+  ('GBF339SSAM','GBF339SSAM'),
+  ('GRTF622PFBQ','GRTF622PFBQ'),
+  ('GRTB622PFBQ','GRTB622PFBQ'),
+  ('GN-C722SGGL','GN-C722SGGL'),
+  ('GN-H722HFHL','GN-H722HFHL'),
+  ('GN-B452PGFQ','GN-B452PGFQ'),
+  ('GTF522PSAN','GTF522PSAN'),
+  ('GTF522PVAN','GTF522PVAN'),
+  ('GTF452SSAN','GTF452SSAN'),
+  ('GTF452SVAN','GTF452SVAN'),
+  ('GTF402SBAN','GTF402SBAN'),
+  ('GTF402SVAN','GTF402SVAN'),
+  ('MH8265CIS','MH8265CIS'),
+  ('MH8265DIS','MH8265DIS'),
+  ('MS4295CIS','MS4295CIS'),
+  ('MS3032JAS','MS3032JAS'),
+  ('MS2535GIS','MS2535GIS'),
+  ('MS2082F','MS2082F'),
+  ('VK7320NHAR','VK7320NHAR'),
+  ('VC5420NHTS','VC5420NHTS'),
+  ('VC5420NNTB','VC5420NNTB'),
+  ('VC5420NNTR','VC5420NNTR'),
+  ('FWT2520BS','FWT2520BS'),
+  ('FWT2520SS','FWT2520SS'),
+  ('FWT1310PB1','FWT1310PB1'),
+  ('F0Z8DRP24','F0Z8DRP24'),
+  ('F0Z8DYP24','F0Z8DYP24'),
+  ('F0Z6DRP24','F0Z6DRP24'),
+  ('F0Z6DYP24','F0Z6DYP24'),
+  ('F4V9RCP2E','F4V9RCP2E'),
+  ('T25X7EFHTTP','T25X7EFHTTP'),
+  ('T23X5EHHSTX','T23X5EHHSTX'),
+  ('T21X5EHHTP','T21X5EHHTP'),
+  ('T20X3EMHTP','T20X3EMHTP'),
+  ('RH10X54V2NP','RH10X54V2NP'),
+  ('RH10X5TV2NP','RH10X5TV2NP'),
+  ('RH10V9JV2W','RH10V9JV2W'),
+  ('RH80T2SP7RM','RH80T2SP7RM'),
+  ('F4X5ERG24BN','F4X5ERG24BN'),
+  ('F4X5RRG23BN','F4X5RRG23BN'),
+  ('F4X5EYG24','F4X5EYG24'),
+  ('F4X7EYG27','F4X7EYG27'),
+  ('F4X7EYG26','F4X7EYG26'),
+  ('F4X7RYG26','F4X7RYG26'),
+  ('F4R5TGG2T','F4R5TGG2T'),
+  ('F4X5RYG24','F4X5RYG24'),
+  ('F4X5RYG23','F4X5RYG23'),
+  ('F4R5VGG2E','F4R5VGG2E'),
+  ('F4R5VYG2E','F4R5VYG2E'),
+  ('F4Y2VYGYP','F4Y2VYGYP'),
+  ('F4Y2VYGYZ','F4Y2VYGYZ'),
+  ('F4Y2TYGYP','F4Y2TYGYP'),
+  ('F4Y2TYGYZ','F4Y2TYGYZ'),
+  ('F4Y2TYG6X','F4Y2TYG6X'),
+  ('F4Y2QYG6P','F4Y2QYG6P'),
+  ('T19V2NDHGX','T19V2NDHGX'),
+  ('T17V2NDHGXA','T17V2NDHGXA'),
+  ('T17V1NDHG2','T17V1NDHG2'),
+  ('T15V2NDHGXB','T15V2NDHGXB'),
+  ('T15V1NDHG2A','T15V1NDHG2A'),
+  ('T1388NEHGB','T1388NEHGB'),
+  ('T1366NEHG2','T1366NEHG2'),
+  ('T13V1TEHGX','T13V1TEHGX'),
+  ('T11V1TEHGX','T11V1TEHGX'),
+  ('T10V1TEHG2','T10V1TEHG2'),
+  ('DFC287HMS','DFC287HMS'),
+  ('DFC287HVS','DFC287HVS'),
+  ('DFC435FP','DFC435FP'),
+  ('DFC513FVE','DFC513FVE'),
+  ('WSED7667M','WSED7667M'),
+  ('WSED7613S','WSED7613S'),
+  ('WSG5D9611G','WSG5D9611G'),
+  ('WSG3D6011S','WSG3D6011S'),
+  ('WS5D6010G','WS5D6010G'),
+  ('CG7D3626G','CG7D3626G'),
+  ('CG5D3626S','CG5D3626S'),
+  ('CG3D2414S','CG3D2414S'),
+  ('CE5D1211BT','CE5D1211BT'),
+  ('HC7D3627G','HC7D3627G'),
+  ('HC5D3625S','HC5D3625S'),
+  ('HC5D2425S','HC5D2425S'),
+  ('MGBZ2593F','MGBZ2593F'),
+  ('S4-C12RZAAA','S4-C12RZAAA'),
+  ('S4-C12RZACA','S4-C12RZACA'),
+  ('S4-H12RZAAA','S4-H12RZAAA'),
+  ('S4-H12RZACA','S4-H12RZACA'),
+  ('S4-C18RZAAA','S4-C18RZAAA'),
+  ('S4-C18RZACA','S4-C18RZACA'),
+  ('S4-H18RZAAA','S4-H18RZAAA'),
+  ('S4-H18RZACA','S4-H18RZACA'),
+  ('S4-C24RZACA','S4-C24RZACA'),
+  ('S4-H24RZACA','S4-H24RZACA'),
+  ('S4-Q12RZACA','S4-Q12RZACA'),
+  ('S4-Q18RZACAD','S4-Q18RZACAD'),
+  ('S4-Q24RZACA','S4-Q24RZACA'),
+  ('S4-Q12JA3AE','S4-Q12JA3AE'),
+  ('S4-W12JA3AE','S4-W12JA3AE'),
+  ('S4-Q18KL3AD','S4-Q18KL3AD'),
+  ('S4-W18KL3AB','S4-W18KL3AB'),
+  ('S4-Q24K23AE','S4-Q24K23AE'),
+  ('S4-W24K23AE','S4-W24K23AE'),
+  ('S4-Q12JA2MC','S4-Q12JA2MC'),
+  ('S4-W12JA2MA','S4-W12JA2MA'),
+  ('S4-Q18KL2MD','S4-Q18KL2MD'),
+  ('S4-W18KL2MA','S4-W18KL2MA'),
+  ('S4-Q24K22ME','S4-Q24K22ME'),
+  ('S4-W24K22ME','S4-W24K22ME'),
+  ('S3-W121A1CA','S3-W121A1CA'),
+  ('S3-W182L1CA','S3-W182L1CA'),
+  ('S3-W24221CA','S3-W24221CA'),
+  ('S4-W12JARMA','S4-W12JARMA'),
+  ('S4-W18KLRMA','S4-W18KLRMA'),
+  ('S4-W24K2RME','S4-W24K2RME'),
+  ('S4-W30R43EA','S4-W30R43EA'),
+  ('S4-W36R43EA','S4-W36R43EA'),
+  ('AB-W18GM1T6','AB-W18GM1T6'),
+  ('AB-W24GM1T6','AB-W24GM1T6'),
+  ('AB-W30GM1T6','AB-W30GM1T6'),
+  ('AB-W36GM3T6','AB-W36GM3T6'),
+  ('AB-W48GM3T6','AB-W48GM3T6'),
+  ('AB-W60GM3T6','AB-W60GM3T6'),
+  ('AP-W36GT3E4','AP-W36GT3E4'),
+  ('AP-W60GT3E6','AP-W60GT3E6'),
+  ('AS10GDWH0','AS10GDWH0'),
+  ('AS65GDWH0','AS65GDWH0'),
+  ('AS60GHWG0','AS60GHWG0'),
+  ('AS35GGW10','AS35GGW10'),
+  ('AS30GGG10','AS30GGG10'),
+  ('AS30GGW10','AS30GGW10'),
+  ('OLED83W66LA','OLED83W66LA'),
+  ('OLED77W66LA','OLED77W66LA'),
+  ('OLED83G66LW','OLED83G66LW'),
+  ('OLED77G66LW','OLED77G66LW'),
+  ('OLED83C66LA','OLED83C66LA'),
+  ('OLED77C66LA','OLED77C66LA'),
+  ('OLED65CS6VA','OLED65CS6VA'),
+  ('OLED55CS6VA','OLED55CS6VA'),
+  ('OLED83B66LA','OLED83B66LA'),
+  ('OLED77B66LA','OLED77B66LA'),
+  ('OLED65B66LA','OLED65B66LA'),
+  ('OLED55B66LA','OLED55B66LA'),
+  ('100QNED85B8','100QNED85B8'),
+  ('86QNED85B6T','86QNED85B6T'),
+  ('75QNED85B6T','75QNED85B6T'),
+  ('65QNED85B6T','65QNED85B6T'),
+  ('55QNED85B6T','55QNED85B6T'),
+  ('75QNED84B6T','75QNED84B6T'),
+  ('65QNED84B6T','65QNED84B6T'),
+  ('55QNED84B6T','55QNED84B6T'),
+  ('85QNED70B6T','85QNED70B6T'),
+  ('75QNED70B6T','75QNED70B6T'),
+  ('65QNED70B6T','65QNED70B6T'),
+  ('55QNED70B6T','55QNED70B6T'),
+  ('50QNED70B6T','50QNED70B6T'),
+  ('85QNED72B6T','85QNED72B6T'),
+  ('75QNED72B6T','75QNED72B6T'),
+  ('65QNED72B6T','65QNED72B6T'),
+  ('55QNED72B6T','55QNED72B6T'),
+  ('50QNED72B6T','50QNED72B6T'),
+  ('85NU830B6LA','85NU830B6LA'),
+  ('75NU830B6LA','75NU830B6LA'),
+  ('65NU830B6LA','65NU830B6LA'),
+  ('55NU830B6LA','55NU830B6LA'),
+  ('50NU830B6LA','50NU830B6LA'),
+  ('98NU850B6LB','98NU850B6LB'),
+  ('85NU850B6LA','85NU850B6LA'),
+  ('75NU850B6LA','75NU850B6LA'),
+  ('65NU850B6LA','65NU850B6LA'),
+  ('55NU850B6LA','55NU850B6LA'),
+  ('50NU850B6LA','50NU850B6LA'),
+  ('43NU850B6LA','43NU850B6LA'),
+  ('85NU840B6LA','85NU840B6LA'),
+  ('75NU840B6LA','75NU840B6LA'),
+  ('65NU840B6LA','65NU840B6LA'),
+  ('55NU840B6LA','55NU840B6LA'),
+  ('50NU840B6LA','50NU840B6LA'),
+  ('43LM6370PVA','43LM6370PVA'),
+  ('S80TR','S80TR'),
+  ('S30A','S30A'),
+  ('SC9S','SC9S'),
+  ('SQ70TY','SQ70TY'),
+  ('S65TR','S65TR'),
+  ('SH5A','SH5A'),
+  ('XL5S','XL5S'),
+  ('XL7S','XL7S'),
+  ('XL7T','XL7T'),
+  ('XL9T','XL9T'),
+  ('GRAB','GRAB'),
+  ('BOUNCE','BOUNCE'),
+  ('STAGE501','STAGE501'),
+  ('STAGE301','STAGE301'),
+  ('S4-Q18RZACA','S4-Q18RZACA'),
+  ('65UR640S0GD','65UR640S0GD'),
+  ('55NANO80T6A','55NANO80T6A'),
+  ('55UT80006LB','55UT80006LB'),
+  ('OLED77C46LA','OLED77C46LA'),
+  ('BD660','BD660'),
+  ('DFC811FL','DFC811FL'),
+  ('HCEZ2428B','HCEZ2428B'),
+  ('SNH5','SNH5'),
+  ('XL7','XL7')
+on conflict (model_code) do update set display_name = excluded.display_name;
 
 -- =====================================================================
 -- INDEXES + ROW LEVEL SECURITY (tables are closed to the browser; only the RPCs below can touch them)
@@ -232,20 +453,28 @@ begin
   select count(*) into n from stock_waitlist where branch_id = p_branch and model_code = p_model and matched_at = now();
   return json_build_object('matched', n);
 end $$;
-create or replace function m_apply_stock(p_pin text, p_rows jsonb) returns json language plpgsql security definer set search_path = public as $$
-declare r jsonb; tot int := 0; n int; bad text[] := '{}'; bid uuid; mc text; q int; raw text;
+-- Weekly stock upload. Rows may carry branch_code / branch_id; rows without a branch use p_branch (2-column CSV).
+-- Model codes are matched on letters+digits only, so 'GC.X22FFQAB', 'gc-x22ffqab' and 'GC X22FFQAB' all hit GC-X22FFQAB.
+create or replace function m_apply_stock(p_pin text, p_rows jsonb, p_branch uuid default null) returns json language plpgsql security definer set search_path = public as $$
+declare r jsonb; tot int := 0; applied int := 0; n int; bad text[] := '{}'; bid uuid; mc text; q int; raw text; k text;
 begin
   if not _auth_m(p_pin) then raise exception 'unauthorized'; end if;
   for r in select * from jsonb_array_elements(p_rows) loop
-    mc := upper(trim(r->>'model_code')); raw := trim(coalesce(r->>'quantity', r->>'qty_available', ''));
+    k := regexp_replace(upper(coalesce(r->>'model_code','')), '[^A-Z0-9]', '', 'g');
+    select model_code into mc from product_catalog where regexp_replace(upper(model_code), '[^A-Z0-9]', '', 'g') = k limit 1;
+    raw := regexp_replace(regexp_replace(trim(coalesce(r->>'quantity', r->>'qty_available', r->>'qty', '')), '[^0-9.]', '', 'g'), '\.0+$', '');
     select id into bid from branches where branch_code = upper(trim(r->>'branch_code')) or id::text = trim(r->>'branch_id') limit 1;
-    if bid is null or raw !~ '^[0-9]+$' or not exists (select 1 from product_catalog where model_code = mc) then bad := bad || coalesce(r->>'branch_code', r->>'branch_id', '?'); continue; end if;
+    if bid is null and coalesce(trim(r->>'branch_code'), '') = '' and coalesce(trim(r->>'branch_id'), '') = '' then bid := p_branch; end if;
+    if bid is null then bad := bad || ('branch:' || coalesce(r->>'branch_code', r->>'branch_id', '?')); continue; end if;
+    if mc is null then bad := bad || ('model:' || coalesce(r->>'model_code', '?')); continue; end if;
+    if raw !~ '^[0-9]+$' then bad := bad || ('qty:' || mc); continue; end if;
     q := raw::int;
     insert into branch_stock (branch_id, model_code, quantity) values (bid, mc, q)
-      on conflict (branch_id, model_code) do update set quantity = excluded.quantity, updated_at = now();
+      on conflict (branch_id, model_code) do update set quantity = excluded.quantity, updated_at = now();   -- trigger auto-matches
+    applied := applied + 1;
     select count(*) into n from stock_waitlist where branch_id = bid and model_code = mc and matched_at = now(); tot := tot + n;
   end loop;
-  return json_build_object('matched', tot, 'bad', bad, 'rows', jsonb_array_length(p_rows));
+  return json_build_object('matched', tot, 'applied', applied, 'bad', bad, 'rows', jsonb_array_length(p_rows));
 end $$;
 create or replace function m_reset_pin(p_pin text, p_id uuid, p_new text) returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -256,10 +485,10 @@ end $$;
 grant execute on function pub_branches(), pub_promoters(uuid), pub_catalog(), verify_promoter_pin(uuid,text), verify_manager_pin(text),
   p_today(uuid,text), p_submit_shift(uuid,text,int,int,int,int), p_waitlist(uuid,text), p_add_wait(uuid,text,text,text,text), p_set_status(uuid,text,uuid,text),
   p_close_won(uuid,text,uuid), p_walkin_sale(uuid,text,text,text,text), p_followup_done(uuid,text,uuid),
-  m_overview(text), m_waitlist(text), m_branch_stock(text), m_set_stock(text,uuid,text,int), m_apply_stock(text,jsonb), m_reset_pin(text,uuid,text) to anon;
+  m_overview(text), m_waitlist(text), m_branch_stock(text), m_set_stock(text,uuid,text,int), m_apply_stock(text,jsonb,uuid), m_reset_pin(text,uuid,text) to anon;
 
 -- =====================================================================
--- SEED (safe to re-run): 4 Almaza branches, 9 promoters, catalog, demo leads/stock
+-- SEED (safe to re-run): 4 Almaza branches, 9 promoters, demo leads/stock using REAL catalog models
 -- =====================================================================
 insert into branches (branch_code, name, chain) values ('LGBS-ALM','LG Brand Shop Almaza','LG Brand Shop'),('SDG-ALM','Sharaf DG Almaza','Sharaf DG'),
   ('BT-ALM','B.TECH Almaza','B.TECH'),('CRF-ALM','Carrefour Almaza','Carrefour') on conflict (branch_code) do nothing;
@@ -267,8 +496,6 @@ insert into promoters (branch_id, full_name, pin_code)
 select b.id, v.n, v.p from (values ('LGBS-ALM','Mohamed Amin','1101'),('LGBS-ALM','Walid Alaa','1102'),('SDG-ALM','Mohamed Yehia','2201'),('SDG-ALM','Ezzat','2202'),('SDG-ALM','Amgad','2203'),
   ('SDG-ALM','Walid El-Mawardy','2204'),('BT-ALM','Haitham Samy','3301'),('CRF-ALM','Ahmed Morsy','4401'),('CRF-ALM','Shika','4402')) v(bc, n, p)
 join branches b on b.branch_code = v.bc where not exists (select 1 from promoters x where x.full_name = v.n);
-insert into product_catalog values ('OLED65C46LA','LG OLED evo C4 65"',98000),('75QNED86T6A','LG QNED86 75"',62000),('55UT80006LA','LG UHD 55"',24500),('43UT80006LA','LG UHD 43"',16500),
-  ('GN-B422SQCL','LG Top-Mount Fridge 423 L',38000),('F4V5VYP2T','LG AI DD Washer 9 kg',31500),('S4-Q18KL3QA','LG Dual Inverter AC 1.5 HP',27500),('S75Q','LG Soundbar S75Q',14500) on conflict do nothing;
 insert into shift_logs (promoter_id, shoppers_engaged, closed_deals, step_ups, plus_ones)
 select id, 18 + rn * 4, 5 + (rn % 4) * 2, 2 + rn % 3, 1 + rn % 2 from (select id, (row_number() over (order by pin_code))::int - 1 as rn from promoters) t on conflict do nothing;
 -- demo leads only when the table is empty (h = hours since created, d = days since closed)
@@ -278,13 +505,13 @@ select p.id, p.branch_id, v.cu, v.ph, v.m, v.st, v.src, now() - make_interval(ho
   case when v.st = 'closed_won' then now() - make_interval(days => v.d) end,
   case when v.st = 'closed_won' then c.price_egp end,
   case when v.st = 'closed_won' then now() - make_interval(days => v.d) + interval '10 days' end
-from (values ('Mohamed Amin','Tarek Mahmoud','01001112233','OLED65C46LA','matched','waitlist',3,null),('Mohamed Amin','Dina Farouk','01113334455','55UT80006LA','waiting','waitlist',48,null),
-  ('Walid Alaa','Hany Selim','01009990011','S75Q','closed_won','walkin',300,11),('Mohamed Yehia','Aya Mansour','01113332211','75QNED86T6A','matched','waitlist',6,null),
-  ('Ezzat','Hossam Gamal','01225556677','F4V5VYP2T','waiting','waitlist',70,null),('Amgad','Rania Sherif','01007778899','S4-Q18KL3QA','closed_won','waitlist',200,12),
-  ('Walid El-Mawardy','Sara Ali','01114445566','43UT80006LA','closed_won','walkin',100,3),('Haitham Samy','Mahmoud Nabil','01550001122','75QNED86T6A','matched','waitlist',10,null),
-  ('Ahmed Morsy','Karim Adel','01229998877','GN-B422SQCL','waiting','waitlist',90,null),('Shika','Mona Zaki','01008889900','S75Q','closed_won','waitlist',120,5)) v(pn, cu, ph, m, st, src, h, d)
+from (values ('Mohamed Amin','Tarek Mahmoud','01001112233','OLED77C66LA','matched','waitlist',3,null),('Mohamed Amin','Dina Farouk','01113334455','55UT80006LB','waiting','waitlist',48,null),
+  ('Walid Alaa','Hany Selim','01009990011','SQ70TY','closed_won','walkin',300,11),('Mohamed Yehia','Aya Mansour','01113332211','65QNED85B6T','matched','waitlist',6,null),
+  ('Ezzat','Hossam Gamal','01225556677','F4V9RCP2E','waiting','waitlist',70,null),('Amgad','Rania Sherif','01007778899','S4-Q18RZACA','closed_won','waitlist',200,12),
+  ('Walid El-Mawardy','Sara Ali','01114445566','43NU850B6LA','closed_won','walkin',100,3),('Haitham Samy','Mahmoud Nabil','01550001122','65QNED85B6T','matched','waitlist',10,null),
+  ('Ahmed Morsy','Karim Adel','01229998877','GC-X22FFQAB','waiting','waitlist',90,null),('Shika','Mona Zaki','01008889900','XL7S','closed_won','waitlist',120,5)) v(pn, cu, ph, m, st, src, h, d)
 join promoters p on p.full_name = v.pn join product_catalog c on c.model_code = v.m
 where not exists (select 1 from stock_waitlist);
 insert into branch_stock (branch_id, model_code, quantity)
-select b.id, v.m, v.q from (values ('LGBS-ALM','OLED65C46LA',2),('LGBS-ALM','55UT80006LA',0),('SDG-ALM','75QNED86T6A',1),('SDG-ALM','F4V5VYP2T',0),
-  ('BT-ALM','75QNED86T6A',1),('CRF-ALM','GN-B422SQCL',0),('CRF-ALM','S75Q',4)) v(bc, m, q) join branches b on b.branch_code = v.bc on conflict do nothing;
+select b.id, v.m, v.q from (values ('LGBS-ALM','OLED77C66LA',2),('LGBS-ALM','55UT80006LB',0),('SDG-ALM','65QNED85B6T',1),('SDG-ALM','F4V9RCP2E',0),
+  ('BT-ALM','65QNED85B6T',1),('CRF-ALM','GC-X22FFQAB',0),('CRF-ALM','XL7S',4)) v(bc, m, q) join branches b on b.branch_code = v.bc on conflict do nothing;

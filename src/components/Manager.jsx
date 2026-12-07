@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import Papa from 'papaparse'
 import { api } from '../lib/api'
 import Hero from './Hero'
-import { STATUS, fmt, ago } from './ui'
+import ModelSelect from './ModelSelect'
+import { normalizeRows } from '../lib/models'
+import { STATUS, ago, egp } from './ui'
 
-const SAMPLE = 'branch_code,model_code,quantity,expected_restock_date,batch_note\nSDG-ALM,F4V5VYP2T,3,,Week 49\nLGBS-ALM,55UT80006LA,2,,Week 49\nCRF-ALM,GN-B422SQCL,2,2026-12-07,\nXX,S75Q,1,,bad branch'
+// 2-column sample (Model_Code, Qty): dotted code, NBSP, lowercase and one bad code all exercise the normalizer. Applies to the selected branch.
+const SAMPLE = 'Model_Code,Qty\nGC.X22FFQAB,3\nF4V9RCP2E\u00A0,2\nxl7s,5\nOLED77C66LA,4\nBAD-MODEL,1'
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
 
 // Area Manager (PIN 2026): all branches/promoters, recovery rate, branch stock, PIN reset.
@@ -19,9 +22,17 @@ export default function Manager({ s, say }) {
   const W = wl.filter((w) => P.some((o) => o.id === w.promoter_id)), B = bs.filter((x) => !st || x.branch_id === st)
   const sum = (k, a = P) => a.reduce((t, o) => t + o[k], 0), cv = sum('e') ? ((sum('d') / sum('e')) * 100).toFixed(1) : '0.0'
   const guard = async (fn) => { try { return await fn() } catch (e) { say(e.message) } }
-  const doCsv = (rows) => guard(async () => { const r = await api.stock(s, rows); setRes(r); say(`${r.matched} customers alerted`); load() })
+  const ub = u.b || branches[0]?.[0] || '', ubName = branches.find(([id]) => id === ub)?.[1] || ''
+  // Accepts BRANCH_CODE,MODEL_CODE,QUANTITY or Model_Code,Qty (2-col rows use the branch selected above). Codes are normalized first.
+  const doCsv = (data) => guard(async () => {
+    const { rows, bad } = normalizeRows(data, cat, ub)
+    const r = rows.length ? await api.stock(s, rows, ub) : { matched: 0, applied: 0, bad: [], rows: 0 }
+    const all = [...bad, ...(r.bad || [])]; setRes({ ...r, rows: data.length, bad: all, branch: ubName })
+    say(`${r.applied} of ${data.length} rows applied · ${r.matched} customers alerted`); load()
+  })
   const update = () => guard(async () => {
-    const b = u.b || branches[0]?.[0], m = u.m || cat[0]?.model_code
+    const b = ub, m = u.m
+    if (!m) return say('Pick a model first')
     if (u.q === '' || !b) return say('Enter a quantity')
     const r = await api.setStock(s, b, m, +u.q); say(`Stock updated · ${r.matched} promoter alert(s) sent`); setU({ ...u, q: '' }); load()
   })
@@ -57,25 +68,28 @@ export default function Manager({ s, say }) {
             </div>
             {rs === o.id && <div className="flex gap-2 mt-2"><input className="in" inputMode="numeric" maxLength={4} placeholder="New 4-digit PIN" value={np} onChange={(e) => setNp(e.target.value.replace(/\D/g, ''))} /><button className="btn" onClick={() => reset(o.id)}>Save</button></div>}
           </div>))}</div>
-        <div className="lbl pt-1">Branch stock · quick update</div>
-        <div className="grid grid-cols-[1fr_1fr] sm:grid-cols-[1fr_1fr_90px_auto] gap-2">
-          <select className="in" value={u.b || branches[0]?.[0] || ''} onChange={(e) => setU({ ...u, b: e.target.value })}>{branches.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
-          <select className="in" value={u.m || cat[0]?.model_code || ''} onChange={(e) => setU({ ...u, m: e.target.value })}>{cat.map((c) => <option key={c.model_code} value={c.model_code}>{c.display_name}</option>)}</select>
+        <div className="lbl pt-1">Branch stock · quick update &amp; CSV target</div>
+        <select className="in" aria-label="Branch" value={ub} onChange={(e) => setU({ ...u, b: e.target.value })}>{branches.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+        <div className="grid sm:grid-cols-[1fr_90px_auto] gap-2">
+          <ModelSelect cat={cat} value={u.m} onChange={(m) => setU({ ...u, m })} />
           <input className="in" type="number" inputMode="numeric" min="0" placeholder="Qty" value={u.q} onChange={(e) => setU({ ...u, q: e.target.value })} />
           <button className="btn" onClick={update}>Update stock</button>
         </div>
         <div className="space-y-1">{B.map((x) => <div key={x.branch_id + x.model} className="flex justify-between gap-2 text-[12px] px-3 py-2 rounded-lg" style={{ background: 'var(--cv)' }}><span className="truncate">{x.branch} · {x.model_name}</span><b className="num" style={{ color: x.quantity ? 'inherit' : '#FD312E' }}>{x.quantity}</b></div>)}</div>
-        <div className="lbl pt-1">Weekly stock CSV (branch_code, model_code, quantity)</div>
+        <div className="lbl pt-1">Weekly stock CSV · BRANCH_CODE, MODEL_CODE, QUANTITY  or  Model_Code, Qty (applies to {ubName || 'selected branch'})</div>
         <div className="flex flex-wrap gap-2">
           <label className="btn cursor-pointer">Upload CSV<input type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files[0]; if (f) Papa.parse(f, { header: true, skipEmptyLines: true, complete: (r) => doCsv(r.data) }) }} /></label>
           <button className="gh" onClick={() => doCsv(Papa.parse(SAMPLE, { header: true, skipEmptyLines: true }).data)}>Load sample</button>
           <button className="gh" onClick={exp}>Export CSV</button>
         </div>
-        {res && <div className="rounded-xl p-3 text-[12px]" style={{ background: 'var(--cv)' }}><b>{res.matched}</b> customers alerted · {res.rows} rows read{res.bad?.length ? <span style={{ color: '#FD312E' }}> · unmatched: {res.bad.join(', ')}</span> : null}</div>}
+        {res && <div className="rounded-xl p-3 text-[12px] space-y-1" style={{ background: 'var(--cv)' }}>
+          <div><b>{res.applied}</b> of {res.rows} rows applied · <b>{res.matched}</b> customers alerted{res.branch ? ` · 2-column rows → ${res.branch}` : ''}</div>
+          {res.bad?.length > 0 && <div style={{ color: '#FD312E' }}>Not matched ({res.bad.length}): {res.bad.slice(0, 8).join(', ')}{res.bad.length > 8 ? '…' : ''}</div>}
+        </div>}
         <div className="lbl pt-1">Customers · {W.length}</div>
         <div className="space-y-1.5 max-h-80 overflow-y-auto">{W.map((w) => { const [bg, fg] = STATUS[w.status]; return (
           <div key={w.id} className="rounded-xl p-3 flex items-center justify-between gap-2 text-[12px]" style={{ background: 'var(--cv)' }}>
-            <div className="min-w-0"><div className="text-[13px] font-semibold truncate">{w.name} · {w.model_name}</div><div className="truncate" style={{ color: 'var(--mu)' }}>{w.branch} · {w.promoter} · EGP {fmt(w.price)} · {ago(w.created_at)}</div></div>
+            <div className="min-w-0"><div className="text-[13px] font-semibold truncate">{w.name} · {w.model_name}</div><div className="truncate" style={{ color: 'var(--mu)' }}>{w.branch} · {w.promoter}{egp(w.price)} · {ago(w.created_at)}</div></div>
             <span className="pill" style={{ background: bg, color: fg }}>{w.status.replace('_', ' ')}</span></div>) })}</div>
       </section>
     </div>
