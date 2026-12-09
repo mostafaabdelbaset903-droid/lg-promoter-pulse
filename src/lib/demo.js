@@ -56,5 +56,6 @@ export const api = {
     })
     return { matched, applied, bad, rows: rows.length }
   },
+  clearStock: async (s, b) => { mauth(s); const n = stock.filter((x) => x.b === b).length; for (let i = stock.length - 1; i >= 0; i--) if (stock[i].b === b) stock.splice(i, 1); return { deleted: n } },
   reset: async (s, id, np) => { mauth(s); P(id).pin = np },
 }

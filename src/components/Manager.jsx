@@ -14,15 +14,17 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
 export default function Manager({ s, say }) {
   const [ov, setOv] = useState([]), [wl, setWl] = useState([]), [bs, setBs] = useState([]), [cat, setCat] = useState([])
   const [st, setSt] = useState(''), [pr, setPr] = useState(''), [show, setShow] = useState({}), [rs, setRs] = useState(null), [np, setNp] = useState(''), [res, setRes] = useState(null)
-  const [u, setU] = useState({ b: '', m: '', q: '' })
+  const [u, setU] = useState({ b: '', m: '', q: '' }), [allB, setAllB] = useState(false), [ask, setAsk] = useState(false)
   const load = () => { api.overview(s).then(setOv).catch((e) => say(e.message)); api.mwait(s).then(setWl); api.bstock(s).then(setBs) }
   useEffect(() => { load(); api.catalog().then(setCat) }, [])
   const branches = [...new Map(ov.map((o) => [o.branch_id, o.branch]))]
   const P = ov.filter((o) => (!st || o.branch_id === st) && (!pr || o.id === pr))
-  const W = wl.filter((w) => P.some((o) => o.id === w.promoter_id)), B = bs.filter((x) => !st || x.branch_id === st)
+  const W = wl.filter((w) => P.some((o) => o.id === w.promoter_id))
   const sum = (k, a = P) => a.reduce((t, o) => t + o[k], 0), cv = sum('e') ? ((sum('d') / sum('e')) * 100).toFixed(1) : '0.0'
   const guard = async (fn) => { try { return await fn() } catch (e) { say(e.message) } }
   const ub = u.b || branches[0]?.[0] || '', ubName = branches.find(([id]) => id === ub)?.[1] || ''
+  const B = bs.filter((x) => allB || x.branch_id === ub), ubCount = bs.filter((x) => x.branch_id === ub).length
+  const clear = () => guard(async () => { const r = await api.clearStock(s, ub); setAsk(false); say(`Cleared ${r.deleted} stock items for ${ubName}`); load() })
   // Accepts BRANCH_CODE,MODEL_CODE,QUANTITY or Model_Code,Qty (2-col rows use the branch selected above). Codes are normalized first.
   const doCsv = (data) => guard(async () => {
     const { rows, bad } = normalizeRows(data, cat, ub)
@@ -75,12 +77,18 @@ export default function Manager({ s, say }) {
           <input className="in" type="number" inputMode="numeric" min="0" placeholder="Qty" value={u.q} onChange={(e) => setU({ ...u, q: e.target.value })} />
           <button className="btn" onClick={update}>Update stock</button>
         </div>
-        <div className="space-y-1">{B.map((x) => <div key={x.branch_id + x.model} className="flex justify-between gap-2 text-[12px] px-3 py-2 rounded-lg" style={{ background: 'var(--cv)' }}><span className="truncate">{x.branch} · {x.model_name}</span><b className="num" style={{ color: x.quantity ? 'inherit' : '#FD312E' }}>{x.quantity}</b></div>)}</div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="lbl">Stock · {allB ? 'all branches' : ubName} · {B.length} items</span>
+          <button className="gh !min-h-[40px]" onClick={() => setAllB(!allB)}>{allB ? 'Show selected branch' : 'Show all branches'}</button>
+        </div>
+        <div className="space-y-1 max-h-72 overflow-y-auto">{B.map((x) => <div key={x.branch_id + x.model} className="flex justify-between gap-2 text-[12px] px-3 py-2 rounded-lg" style={{ background: 'var(--cv)' }}><span className="truncate">{allB ? x.branch + ' · ' : ''}{x.model_name}</span><b className="num" style={{ color: x.quantity ? 'inherit' : '#FD312E' }}>{x.quantity}</b></div>)}
+          {!B.length && <div className="text-[12px] px-3 py-3" style={{ color: 'var(--mu)' }}>No stock rows for {ubName || 'this branch'}.</div>}</div>
         <div className="lbl pt-1">Weekly stock CSV · BRANCH_CODE, MODEL_CODE, QUANTITY  or  Model_Code, Qty (applies to {ubName || 'selected branch'})</div>
         <div className="flex flex-wrap gap-2">
           <label className="btn cursor-pointer">Upload CSV<input type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files[0]; if (f) Papa.parse(f, { header: true, skipEmptyLines: true, complete: (r) => doCsv(r.data) }) }} /></label>
           <button className="gh" onClick={() => doCsv(Papa.parse(SAMPLE, { header: true, skipEmptyLines: true }).data)}>Load sample</button>
           <button className="gh" onClick={exp}>Export CSV</button>
+          <button className="btn" style={{ background: '#FD312E', color: '#fff' }} disabled={!ubCount} onClick={() => setAsk(true)}>Clear {ubName} Stock</button>
         </div>
         {res && <div className="rounded-xl p-3 text-[12px] space-y-1" style={{ background: 'var(--cv)' }}>
           <div><b>{res.applied}</b> of {res.rows} rows applied · <b>{res.matched}</b> customers alerted{res.branch ? ` · 2-column rows → ${res.branch}` : ''}</div>
@@ -92,6 +100,16 @@ export default function Manager({ s, say }) {
             <div className="min-w-0"><div className="text-[13px] font-semibold truncate">{w.name} · {w.model_name}</div><div className="truncate" style={{ color: 'var(--mu)' }}>{w.branch} · {w.promoter}{egp(w.price)} · {ago(w.created_at)}</div></div>
             <span className="pill" style={{ background: bg, color: fg }}>{w.status.replace('_', ' ')}</span></div>) })}</div>
       </section>
+      {ask && (
+        <div className="fixed inset-0 z-50 grid place-items-center p-4" style={{ background: 'rgba(0,0,0,.5)' }} onClick={() => setAsk(false)} role="dialog" aria-modal="true" aria-label="Confirm clear stock">
+          <div className="card w-full max-w-sm p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-[16px] font-bold">Clear branch stock?</h2>
+            <p className="text-[13px]">Delete all <b>{ubCount}</b> stock items for <b>{ubName}</b>? This cannot be undone.</p>
+            <p className="text-[12px]" style={{ color: 'var(--mu)' }}>Other branches and customer waitlists are not touched.</p>
+            <div className="flex gap-2"><button className="gh flex-1" onClick={() => setAsk(false)}>Cancel</button><button className="btn flex-1" style={{ background: '#FD312E', color: '#fff' }} onClick={clear}>Delete {ubCount} items</button></div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -26,6 +26,7 @@ const live = {
   bstock: (s) => call('m_branch_stock', mp(s)),
   setStock: (s, b, m, q) => call('m_set_stock', { ...mp(s), p_branch: b, p_model: m, p_qty: q }),
   stock: (s, rows, branch) => call('m_apply_stock', { ...mp(s), p_rows: rows, p_branch: branch || null }),
+  clearStock: (s, b) => call('m_clear_branch_stock', { ...mp(s), p_branch: b }),
   reset: (s, id, np) => call('m_reset_pin', { ...mp(s), p_id: id, p_new: np }),
 }
 export const LIVE = !!supabase

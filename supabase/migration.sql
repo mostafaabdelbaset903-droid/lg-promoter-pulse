@@ -476,6 +476,16 @@ begin
   end loop;
   return json_build_object('matched', tot, 'applied', applied, 'bad', bad, 'rows', jsonb_array_length(p_rows));
 end $$;
+-- Clear ONE branch's stock (only branch_stock rows for that branch_id; waitlists and other branches are untouched)
+create or replace function m_clear_branch_stock(p_pin text, p_branch uuid) returns json language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not _auth_m(p_pin) then raise exception 'unauthorized'; end if;
+  if p_branch is null then raise exception 'branch required'; end if;
+  delete from branch_stock where branch_id = p_branch;
+  get diagnostics n = row_count;
+  return json_build_object('deleted', n);
+end $$;
 create or replace function m_reset_pin(p_pin text, p_id uuid, p_new text) returns void language plpgsql security definer set search_path = public as $$
 begin
   if not _auth_m(p_pin) then raise exception 'unauthorized'; end if;
@@ -485,7 +495,7 @@ end $$;
 grant execute on function pub_branches(), pub_promoters(uuid), pub_catalog(), verify_promoter_pin(uuid,text), verify_manager_pin(text),
   p_today(uuid,text), p_submit_shift(uuid,text,int,int,int,int), p_waitlist(uuid,text), p_add_wait(uuid,text,text,text,text), p_set_status(uuid,text,uuid,text),
   p_close_won(uuid,text,uuid), p_walkin_sale(uuid,text,text,text,text), p_followup_done(uuid,text,uuid),
-  m_overview(text), m_waitlist(text), m_branch_stock(text), m_set_stock(text,uuid,text,int), m_apply_stock(text,jsonb,uuid), m_reset_pin(text,uuid,text) to anon;
+  m_overview(text), m_waitlist(text), m_branch_stock(text), m_set_stock(text,uuid,text,int), m_apply_stock(text,jsonb,uuid), m_clear_branch_stock(text,uuid), m_reset_pin(text,uuid,text) to anon;
 
 -- =====================================================================
 -- SEED (safe to re-run): 4 Almaza branches, 9 promoters, demo leads/stock using REAL catalog models
