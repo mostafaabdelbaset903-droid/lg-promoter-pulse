@@ -16,6 +16,11 @@ npm run dev
 Tables have RLS enabled with no anon policies. The browser only calls `SECURITY DEFINER` functions (`p_*` for promoters, `m_*` for the manager). Each one re-checks the PIN and filters by `promoter_id`, so a promoter can never read another promoter's customers or sales.
 PINs are 4 digits (low entropy). Before real rollout add attempt throttling and move to Supabase Auth.
 
+## Theme and language (frontend only, no schema changes)
+- ☀️/🌙 theme switch (default **light**) and عربي/EN switch sit in the header and on the sign-in card; both are saved in `localStorage` (`lgpp-theme`, `lgpp-lang`).
+- Arabic sets `lang="ar"` + `dir="rtl"` and uses the Cairo font. Model codes, phone numbers, CSV headers and branch names are kept `dir="ltr"`.
+- Translations live in `src/lib/ar.js` (key = English string). Add a new UI string with `t('English text')` and an entry in `ar.js`.
+
 ## Real catalog (210 models)
 `supabase/catalog.csv` (column `Model_Code`) is loaded into `product_catalog` by `schema.sql` / `migration.sql`; the old 8 demo models and their demo leads/stock are removed. Model pickers are type-ahead (`OLED`, `83`, `GC-`).
 
